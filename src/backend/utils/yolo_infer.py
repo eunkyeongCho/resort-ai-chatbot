@@ -63,3 +63,39 @@ async def predict_topk_items_with_confidence(file: UploadFile, top_k: int = 3):
         })
 
     return sorted(items, key=lambda x: x["conf"], reverse=True)[:top_k]
+
+
+def predict_topk_from_bytes(file_bytes: bytes, top_k: int = 3):
+    global model
+
+    if model is None:
+        model_path = os.path.join(os.path.dirname(__file__), "..", "models", "best.pt")
+        model = YOLO(model_path)
+
+    import io
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
+
+    results = model.predict(
+        source=img,
+        imgsz=640,
+        conf=0.01,
+        save=False
+    )
+
+    names = model.names
+    predictions = results[0].boxes
+
+    items = []
+    for box in predictions:
+        cls_id = int(box.cls[0].item())
+        conf = float(box.conf[0].item())
+        label_en = names[cls_id]
+        label_ko = label_mapping.get(label_en, label_en)
+        items.append({
+            "item": label_ko,
+            "conf": round(conf, 3)
+        })
+
+    return sorted(items, key=lambda x: x["conf"], reverse=True)[:top_k]
